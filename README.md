@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Satellite image WebP benchmark
 
 This benchmark compares whole-image lossless WebP encoding with WebP's CPU
@@ -36,3 +37,6 @@ benchmark is limited to 8-bit, three-channel images. WebP output is suitable
 for RGB previews or delivery tiles, but should not replace georeferenced or
 multispectral source data when bands, metadata, or radiometric precision must
 be retained. Keep original satellite data for analysis.
+=======
+```g++ eval_parallel_webp_6.cpp -o eval_parallel_webp_6 `pkg-config --cflags --libs opencv5` -lwebp```
+>>>>>>> 2115b59d103f42315d3c7a8d09b6e65b88d03b68
