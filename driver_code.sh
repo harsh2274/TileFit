@@ -6,8 +6,16 @@ if [ "$#" -ne 2 ]; then
     exit 1
 fi
 
-# Compile the C++ code
-g++ -o final_eval final_eval.cpp `pkg-config --cflags --libs opencv4` -lwebp
+# Compile the C++ code with optimizations for representative benchmark results
+opencv_pkg=opencv4
+if ! pkg-config --exists "$opencv_pkg"; then
+    opencv_pkg=opencv5
+fi
+if ! pkg-config --exists "$opencv_pkg"; then
+    echo "OpenCV pkg-config package (opencv4 or opencv5) is required." >&2
+    exit 1
+fi
+g++ -O2 -o final_eval final_eval.cpp $(pkg-config --cflags --libs "$opencv_pkg" libwebp)
 
 # Create the output directory if it doesn't exist
 mkdir -p "$2"
