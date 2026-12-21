@@ -139,6 +139,37 @@ double megapixelsPerSecond(std::size_t pixels, double milliseconds) {
     return static_cast<double>(pixels) / (milliseconds * 1000.0);
 }
 
+double calculatePsnr(const cv::Mat& expected, const cv::Mat& actual) {
+    const double squared_error =
+        cv::norm(expected, actual, cv::NORM_L2SQR);
+    const double sample_count = static_cast<double>(expected.total()) *
+                                expected.channels();
+    const double mse = squared_error / sample_count;
+    return mse == 0.0 ? std::numeric_limits<double>::infinity()
+                      : 10.0 * std::log10(255.0 * 255.0 / mse);
+}
+
+std::vector<std::uint8_t> encodeJpeg(const cv::Mat& image) {
+    std::vector<std::uint8_t> encoded;
+    const std::vector<int> parameters = {
+        cv::IMWRITE_JPEG_QUALITY, 95,
+        cv::IMWRITE_JPEG_SAMPLING_FACTOR,
+        cv::IMWRITE_JPEG_SAMPLING_FACTOR_444,
+    };
+    if (!cv::imencode(".jpg", image, encoded, parameters) || encoded.empty()) {
+        throw std::runtime_error("CPU JPEG encoding failed.");
+    }
+    return encoded;
+}
+
+cv::Mat decodeJpeg(const std::vector<std::uint8_t>& encoded) {
+    const cv::Mat decoded = cv::imdecode(encoded, cv::IMREAD_COLOR);
+    if (decoded.empty()) {
+        throw std::runtime_error("CPU JPEG decoding failed.");
+    }
+    return decoded;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -178,10 +209,12 @@ int main(int argc, char* argv[]) {
                                      std::string(argv[2]));
         }
         output_file
-            << "run,mode,input_file,width,height,raw_pixel_bytes,"
-               "source_file_bytes,webp_bytes,compression_ratio,"
+            << "run,mode,format,codec,quality,sampling,input_file,width,height,"
+               "raw_pixel_bytes,source_file_bytes,encoded_bytes,"
+               "compression_ratio,"
                "raw_space_saved_pct,source_space_saved_pct,encode_ms,"
-               "decode_ms,encode_mpix_per_s,decode_mpix_per_s,exact_match\n"
+               "decode_ms,encode_mpix_per_s,decode_mpix_per_s,psnr_db,"
+               "exact_match\n"
             << std::fixed << std::setprecision(3);
 
         const std::size_t raw_bytes = image.total() * image.elemSize();
@@ -228,7 +261,9 @@ int main(int argc, char* argv[]) {
                                source_file_bytes) *
                     100.0;
 
-                output_file << run << ',' << mode.name << ','
+                output_file << run << ',' << mode.name << ",webp_lossless,"
+                            << "libwebp,lossless_effort_"
+                            << kLosslessEffort << ",n/a,"
                             << csvEscape(argv[1]) << ',' << image.cols << ','
                             << image.rows << ',' << raw_bytes << ','
                             << source_file_bytes << ',' << encoded.size() << ','
@@ -237,7 +272,8 @@ int main(int argc, char* argv[]) {
                             << source_space_saved_pct << ',' << encode_ms << ','
                             << decode_ms << ','
                             << megapixelsPerSecond(pixel_count, encode_ms) << ','
-                            << megapixelsPerSecond(pixel_count, decode_ms) << ','
+                            << megapixelsPerSecond(pixel_count, decode_ms)
+                            << ",nan,"
                             << (exact_match ? "true" : "false") << '\n';
                 if (!output_file) {
                     throw std::runtime_error("Failed while writing benchmark CSV.");
@@ -250,13 +286,68 @@ int main(int argc, char* argv[]) {
             }
         }
 
+        const std::vector<std::uint8_t> jpeg_warmup = encodeJpeg(image);
+        const cv::Mat jpeg_warmup_decoded = decodeJpeg(jpeg_warmup);
+        if (jpeg_warmup_decoded.size() != image.size()) {
+            throw std::runtime_error(
+                "CPU JPEG warm-up returned unexpected image dimensions.");
+        }
+
+        for (int run = 1; run <= kRuns; ++run) {
+            const auto encode_start = std::chrono::steady_clock::now();
+            const std::vector<std::uint8_t> encoded = encodeJpeg(image);
+            const auto encode_end = std::chrono::steady_clock::now();
+
+            const auto decode_start = std::chrono::steady_clock::now();
+            const cv::Mat decoded = decodeJpeg(encoded);
+            const auto decode_end = std::chrono::steady_clock::now();
+
+            if (decoded.size() != image.size()) {
+                throw std::runtime_error(
+                    "CPU JPEG decoder returned unexpected image dimensions.");
+            }
+            const double encode_ms =
+                std::chrono::duration<double, std::milli>(encode_end -
+                                                           encode_start)
+                    .count();
+            const double decode_ms =
+                std::chrono::duration<double, std::milli>(decode_end -
+                                                           decode_start)
+                    .count();
+            const double source_space_saved_pct =
+                (1.0 - static_cast<double>(encoded.size()) /
+                           source_file_bytes) *
+                100.0;
+            const double raw_space_saved_pct =
+                (1.0 - static_cast<double>(encoded.size()) / raw_bytes) *
+                100.0;
+            const bool exact_match =
+                cv::norm(image, decoded, cv::NORM_INF) == 0.0;
+
+            output_file << run << ",cpu_jpeg,jpeg,opencv_jpeg,95,444,"
+                        << csvEscape(argv[1]) << ',' << image.cols << ','
+                        << image.rows << ',' << raw_bytes << ','
+                        << source_file_bytes << ',' << encoded.size() << ','
+                        << static_cast<double>(raw_bytes) / encoded.size()
+                        << ',' << raw_space_saved_pct << ','
+                        << source_space_saved_pct << ',' << encode_ms << ','
+                        << decode_ms << ','
+                        << megapixelsPerSecond(pixel_count, encode_ms) << ','
+                        << megapixelsPerSecond(pixel_count, decode_ms) << ','
+                        << calculatePsnr(image, decoded) << ','
+                        << (exact_match ? "true" : "false") << '\n';
+            if (!output_file) {
+                throw std::runtime_error("Failed while writing benchmark CSV.");
+            }
+        }
+
         output_file.close();
         if (!output_file) {
             throw std::runtime_error("Failed while closing benchmark CSV.");
         }
 
-        std::cout << "Wrote " << kRuns * 2 << " benchmark rows to " << argv[2]
-                  << ". Both encoding modes passed exact pixel validation.\n";
+        std::cout << "Wrote " << kRuns * 3 << " benchmark rows to " << argv[2]
+                  << ". Lossless WebP and CPU JPEG warm-up checks passed.\n";
     } catch (const std::exception& error) {
         std::cerr << "Error: " << error.what() << '\n';
         return 1;

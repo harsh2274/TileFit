@@ -1,42 +1,69 @@
-<<<<<<< HEAD
-# Satellite image WebP benchmark
+# Satellite image compression benchmark
 
-This benchmark compares whole-image lossless WebP encoding with WebP's CPU
-encoder threading disabled and enabled. OpenCV loads images as BGR, and the
-WebP BGR import/decode APIs are used so the measured round trip preserves the
-input pixel values. Each mode gets a warm-up and five measured runs.
+This benchmark measures lossless WebP on the CPU and compares CPU JPEG with
+NVIDIA nvJPEG on the GPU using the same nominal JPEG quality (95) and 4:4:4
+chroma sampling. It reports both JPEG results separately from lossless WebP,
+including PSNR and exact-match status so lossy image differences are visible
+alongside size and timing. CPU JPEG uses OpenCV's JPEG encoder; GPU JPEG uses
+nvJPEG, so codec implementation and hardware differ even though the format
+settings are matched.
+
+The benchmarks support 8-bit, three-channel images. WebP output is suitable
+for RGB previews or delivery tiles, but neither JPEG nor WebP should replace
+georeferenced or multispectral source data when bands, metadata, or
+radiometric precision must be retained. Keep original satellite data for
+analysis.
+
+## Requirements
+
+- MSYS2 UCRT64 with OpenCV, libwebp, and `pkg-config`
+- NVIDIA CUDA Toolkit with nvJPEG
+- NVIDIA GPU and a compatible driver
+- Visual Studio 2022 Build Tools C++ workload
+
+The CUDA build uses the Visual Studio x64 compiler. From the repository
+directory, open an x64 Native Tools Command Prompt and run:
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+C:\msys64\usr\bin\bash.exe -c "export PATH=/usr/bin:/ucrt64/bin:$PATH; ./driver_code.sh Kodak_dataset Eval_output"
+```
 
 ## Build and run
 
-From an MSYS2 UCRT64 terminal with OpenCV and libwebp installed:
-
 ```sh
-g++ -O2 final_eval.cpp -o final_eval.exe $(pkg-config --cflags --libs opencv5 libwebp)
-./final_eval.exe "Kodak_dataset/1.png" "results.csv"
+./driver_code.sh "Kodak_dataset" "Eval_output"
 ```
 
-If your OpenCV pkg-config package is named `opencv4`, use that name instead of
-`opencv5`.
+The script builds the CPU and GPU benchmark executables, then writes one CPU
+and one GPU CSV per input PNG. CPU results include single-threaded and threaded lossless WebP plus CPU JPEG;
+GPU results include nvJPEG. The JPEG implementations use quality 95 and 4:4:4
+sampling; PSNR is plotted as well because the same nominal quality setting
+does not guarantee identical decoded image quality. To compare the CPU and
+GPU JPEG runs for one image:
 
-The CSV reports encode/decode time and throughput, WebP size, compression ratio,
-percentage saved versus both the decoded uncompressed pixels and the actual
-input file, and whether the lossless decode exactly matches the source.
-`raw_pixel_bytes` is the in-memory pixel size; `source_file_bytes` is the
-original image file size. Compare `source_space_saved_pct` to evaluate storage
-savings over the format currently in use.
+```sh
+python graph_results.py "Eval_output/1_cpu_results.csv" "Eval_output/1_gpu_results.csv"
+```
 
-To plot the CSV produced above, run `python graph_results.py results.csv`
-(requires pandas and matplotlib). You can pass another CSV path, for example
-`python graph_results.py "Eval_output\image_results.csv"`. Without an argument,
-the script looks for `results.csv` in the current directory. Older CSVs with
-the previous `Run,Threads,Time (ms),Speedup` columns must be regenerated with
-the updated benchmark before plotting.
+To run either benchmark individually:
 
-`threaded` enables WebP's CPU encoder threading; it does not use a GPU. This
-benchmark is limited to 8-bit, three-channel images. WebP output is suitable
-for RGB previews or delivery tiles, but should not replace georeferenced or
-multispectral source data when bands, metadata, or radiometric precision must
-be retained. Keep original satellite data for analysis.
-=======
-```g++ eval_parallel_webp_6.cpp -o eval_parallel_webp_6 `pkg-config --cflags --libs opencv5` -lwebp```
->>>>>>> 2115b59d103f42315d3c7a8d09b6e65b88d03b68
+```sh
+g++ -O2 final_eval.cpp -o final_eval.exe \
+  $(pkg-config --cflags --libs opencv4 libwebp)
+./final_eval.exe "Kodak_dataset/1.png" "cpu_results.csv"
+
+nvcc -O2 --std=c++17 -o gpu_eval.exe gpu_eval.cu \
+  -lnvjpeg -lwindowscodecs -lole32 -luuid
+./gpu_eval.exe "Kodak_dataset/1.png" "gpu_results.csv"
+```
+
+If your OpenCV pkg-config package is named `opencv5`, use that name in the
+CPU build command instead of `opencv4`.
+
+To plot a benchmark CSV, run `python graph_results.py <csv_file>` (requires
+pandas and matplotlib). For example:
+
+```sh
+python graph_results.py "Eval_output/1_gpu_results.csv"
+```
