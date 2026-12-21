@@ -67,3 +67,31 @@ pandas and matplotlib). For example:
 ```sh
 python graph_results.py "Eval_output/1_gpu_results.csv"
 ```
+
+## Geospatial-safe HLS GeoTIFF benchmark
+
+HLS vegetation-index TIFFs are single-band, signed 16-bit rasters with
+georeferencing, scale, and NoData metadata. Do not pass them through the RGB
+WebP/JPEG benchmarks: those benchmarks convert data to 8-bit color and are
+intended for previews.
+
+The GDAL-based `geotiff_eval` benchmark creates lossless COGs using DEFLATE,
+ZSTD, and LZW. It checks that decoded pixel samples, CRS, geotransform, band
+type, scale, offset, NoData, metadata, and any existing overviews are
+preserved. It writes the candidate COGs and `geotiff_benchmark.csv` to the
+output directory, and refuses to overwrite existing results.
+
+From an MSYS2 UCRT64 terminal with GDAL installed:
+
+```sh
+pacman -S mingw-w64-ucrt-x86_64-gdal
+export GDAL_DATA=/ucrt64/share/gdal
+g++ -O2 -std=c++17 geotiff_eval.cpp -o geotiff_eval.exe \
+  $(pkg-config --cflags --libs gdal)
+./geotiff_eval.exe "Eval_output/HLS_COG_Benchmark" "Sattelite Data"/*.tif
+python graph_results.py "Eval_output/HLS_COG_Benchmark/geotiff_benchmark.csv"
+```
+
+Use a new output directory for each run. This is a CPU lossless-TIFF
+comparison; the existing nvJPEG GPU benchmark is for 8-bit RGB previews and
+does not support these 16-bit scientific rasters.
