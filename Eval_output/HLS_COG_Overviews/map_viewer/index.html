@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HLS vegetation-index explorer</title>
+  <link rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+    .title {
+      position: absolute; z-index: 1000; top: 12px; left: 60px;
+      padding: 9px 12px; border-radius: 4px; background: #fff;
+      font: 600 15px/1.3 sans-serif; box-shadow: 0 1px 5px #777;
+    }
+    .legend {
+      position: absolute; z-index: 1000; right: 12px; bottom: 24px;
+      padding: 10px 12px; border-radius: 4px; background: #fff;
+      font: 12px/1.5 sans-serif; box-shadow: 0 1px 5px #777;
+    }
+    .scale {
+      width: 180px; height: 12px; margin: 4px 0;
+      background: linear-gradient(90deg, #a50026, #d73027, #ffffbf,
+                                  #66bd63, #006837);
+    }
+  </style>
+</head>
+<body>
+  <div class="title">HLS vegetation-index explorer</div>
+  <div id="map"></div>
+  <div class="legend">
+    Preview values use the common HLS scale factor of 0.0001.
+    <div class="scale"></div>
+    <span>-1.0</span><span style="float:right">+1.0</span>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const layers = [{"name": "EVI", "url": "tiles/EVI/{z}/{x}/{y}.png"}, {"name": "MSAVI", "url": "tiles/MSAVI/{z}/{x}/{y}.png"}, {"name": "NBR2", "url": "tiles/NBR2/{z}/{x}/{y}.png"}, {"name": "NBR", "url": "tiles/NBR/{z}/{x}/{y}.png"}, {"name": "NDMI", "url": "tiles/NDMI/{z}/{x}/{y}.png"}, {"name": "NDVI", "url": "tiles/NDVI/{z}/{x}/{y}.png"}, {"name": "NDWI", "url": "tiles/NDWI/{z}/{x}/{y}.png"}, {"name": "SAVI", "url": "tiles/SAVI/{z}/{x}/{y}.png"}, {"name": "TVI", "url": "tiles/TVI/{z}/{x}/{y}.png"}];
+    const bounds = [[-43.44091904562632, 146.99975285182316], [-42.444377512790965, 148.35640947299413]];
+    const map = L.map("map", { maxZoom: 18 });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '\u00a9 <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+
+    const overlays = {};
+    for (const layer of layers) {
+      overlays[layer.name] = L.tileLayer(layer.url, {
+        minZoom: 3, maxNativeZoom: 12, maxZoom: 18, opacity: 0.85,
+        tms: false, bounds: L.latLngBounds(bounds),
+        attribution: "HLS raster preview"
+      });
+    }
+    const initial = overlays["NDVI"] || Object.values(overlays)[0];
+    if (initial) initial.addTo(map);
+    L.control.layers(null, overlays, { collapsed: false }).addTo(map);
+    L.control.scale().addTo(map);
+    map.fitBounds(bounds);
+  </script>
+</body>
+</html>

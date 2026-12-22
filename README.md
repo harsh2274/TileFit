@@ -76,10 +76,14 @@ WebP/JPEG benchmarks: those benchmarks convert data to 8-bit color and are
 intended for previews.
 
 The GDAL-based `geotiff_eval` benchmark creates lossless COGs using DEFLATE,
-ZSTD, and LZW. It checks that decoded pixel samples, CRS, geotransform, band
-type, scale, offset, NoData, metadata, and any existing overviews are
-preserved. It writes the candidate COGs and `geotiff_benchmark.csv` to the
-output directory, and refuses to overwrite existing results.
+ZSTD, and LZW. If the source has no overviews, it generates internal overviews
+using average resampling for continuous vegetation indices and nearest-neighbor
+for categorical Fmask data. The benchmark checks that full-resolution pixel
+samples, CRS, geotransform, band type, scale, offset, NoData, metadata, and any
+existing overviews are preserved. It also records output overview counts and
+resampling in `geotiff_benchmark.csv`. Because newly generated overviews add
+data, outputs can be larger than an overview-free input; use the same overview
+policy when making storage comparisons.
 
 From an MSYS2 UCRT64 terminal with GDAL installed:
 
@@ -92,6 +96,111 @@ g++ -O2 -std=c++17 geotiff_eval.cpp -o geotiff_eval.exe \
 python graph_results.py "Eval_output/HLS_COG_Benchmark/geotiff_benchmark.csv"
 ```
 
-Use a new output directory for each run. This is a CPU lossless-TIFF
-comparison; the existing nvJPEG GPU benchmark is for 8-bit RGB previews and
-does not support these 16-bit scientific rasters.
+Use a new output directory for each run. This is a CPU lossless-TIFF codec
+comparison; the nvJPEG benchmark above is for 8-bit RGB previews and does not
+support these 16-bit scientific rasters.
+
+### Local vegetation-index map viewer
+
+The viewer generates XYZ PNG tiles from the ZSTD COGs for the continuous HLS
+indices. It deliberately excludes Fmask because its categorical bit fields
+need decoding before they can be mapped correctly. The viewer is for visual
+exploration; the COGs remain the scientific data products.
+
+With GDAL and its Python bindings installed in MSYS2 UCRT64, run from
+PowerShell:
+
+```powershell
+$env:PATH = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:PATH"
+$env:GDAL_DATA = "C:\msys64\ucrt64\share\gdal"
+C:\msys64\ucrt64\bin\python.exe create_map_viewer.py Eval_output\HLS_COG_Overviews
+Set-Location Eval_output\HLS_COG_Overviews\map_viewer
+C:\msys64\ucrt64\bin\python.exe -m http.server 8000
+```
+
+Open `http://localhost:8000` in a browser. Leaflet and the OpenStreetMap
+basemap are loaded online; the generated raster tiles are local. Use a new
+viewer output directory or remove/rename the previous one before regenerating.
+
+### HLS Fmask quality analysis
+
+`fmask_quality.py` decodes the Fmask bit assignments recorded in the input
+TIFF metadata and refuses to proceed if the layout is missing or unsupported.
+It checks that matching vegetation-index TIFFs have the same dimensions,
+geotransform, and CRS before comparing them.
+
+The conservative clear-observation policy excludes cirrus, cloud, cloud
+adjacency, cloud shadow, snow/ice, and high aerosol. Clear-land pixels also
+exclude water; clear-water pixels are reported separately. The HLS guidance
+notes that cloud-adjacent pixels are dilated around cloud/shadow areas and that
+high-aerosol observations are not recommended for use. Per-flag percentages use
+non-fill Fmask pixels as their denominator; flags can overlap, so their
+percentages are not additive.
+
+Run it with the MSYS2 UCRT64 Python environment (GDAL Python bindings and
+NumPy are required):
+
+```powershell
+$env:PATH = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:PATH"
+$env:GDAL_DATA = "C:\msys64\ucrt64\share\gdal"
+C:\msys64\ucrt64\bin\python.exe fmask_quality.py `
+  "Sattelite Data\HLS.L30.T55GEN.2026353T234643.v2.0.Fmask.tif" `
+  --vi-dir "Sattelite Data" `
+  --output-dir "Eval_output\HLS_Fmask_Quality_2026353"
+```
+
+The outputs are `quality_summary.csv` (scene-wide QA flags and aerosol
+levels), `index_quality.csv` (per-index valid coverage before and after the
+quality mask), and `quality_mask_cog.tif`. Mask codes are 0 for excluded
+observations, 1 for clear land, 2 for clear water, and 255 for Fmask fill
+(NoData). The mask is a georeferenced COG with nearest-neighbor overviews and a
+palette for GIS inspection. Choose a new output directory for each run.
+
+The bit descriptions are checked against the input product metadata and follow
+the [NASA HLS algorithms quality-assessment guidance](https://hls.gsfc.nasa.gov/algorithms/).
+Run the focused decoder tests with
+`python -m unittest discover -s tests -p test_fmask_quality.py`.
+
+### GPU benchmark for scientific COG processing
+
+`gpu_quality_mask.cu` applies the same clear-land operation as the NumPy CPU
+baseline: preserve an Int16 vegetation-index value only where the quality-mask
+class is 1; write the source NoData value everywhere else.
+`scientific_gpu_benchmark.py` compares the CPU and CUDA results, checks exact
+pixel equality, and writes ZSTD COGs with the original CRS, geotransform,
+NoData, scale, and offset.
+
+The CUDA timing includes host-to-device transfer, kernel execution, and
+device-to-host transfer. The separately reported executable wall time also
+includes process startup, raw-array staging, warm-up, and file I/O. GDAL still
+performs COG compression on the CPU; this benchmark measures GPU acceleration
+of the scientific masking step, not GPU COG compression. Compare the stage
+timings and wall time separately, since transfer/startup overhead can outweigh
+a faster kernel.
+
+Build `gpu_quality_mask.exe` from an x64 Native Tools Command Prompt with the
+CUDA Toolkit available on `PATH`:
+
+```bat
+nvcc -O2 --std=c++17 -arch=sm_86 gpu_quality_mask.cu -o gpu_quality_mask.exe
+```
+
+Then run the benchmark from PowerShell using the MSYS2 GDAL Python environment:
+
+```powershell
+$env:PATH = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:PATH"
+$env:GDAL_DATA = "C:\msys64\ucrt64\share\gdal"
+C:\msys64\ucrt64\bin\python.exe scientific_gpu_benchmark.py `
+  "Eval_output\HLS_Fmask_Quality_2026353\quality_mask_cog.tif" `
+  --vi-dir "Sattelite Data" `
+  --output-dir "Eval_output\HLS_GPU_Mask_Benchmark_Run2"
+```
+
+The output directory contains `scientific_gpu_benchmark.csv` and one
+`*_clearland_zstd_cog.tif` per vegetation index. Use a new output directory
+for each run. Plot the timing CSV with
+`python graph_results.py "Eval_output\HLS_GPU_Mask_Benchmark_Run2\scientific_gpu_benchmark.csv"`.
+Validate the COGs with
+`gdal driver cog validate <output_file.tif>`. The quality mask excludes water
+from these clear-land outputs; use clear-observation rather than clear-land
+pixels for analyses where water should be retained.

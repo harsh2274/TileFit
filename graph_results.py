@@ -33,6 +33,20 @@ geotiff_columns = {
     "metadata_match",
     "exact_pixels",
 }
+scientific_gpu_columns = {
+    "index",
+    "gpu_device",
+    "cpu_filter_ms_mean",
+    "gpu_upload_ms_mean",
+    "gpu_kernel_ms_mean",
+    "gpu_download_ms_mean",
+    "gpu_transfer_kernel_ms_mean",
+    "gpu_process_wall_ms",
+    "cpu_cog_encode_ms",
+    "gpu_result_cog_encode_ms",
+    "cpu_gpu_exact",
+    "metadata_match",
+}
 benchmark_frames = []
 benchmark_types = set()
 for csv_path in csv_paths:
@@ -42,27 +56,89 @@ for csv_path in csv_paths:
             "the path to an existing benchmark CSV."
         )
     frame = pd.read_csv(csv_path)
-    if geotiff_columns.issubset(frame.columns):
+    if scientific_gpu_columns.issubset(frame.columns):
+        benchmark_types.add("scientific_gpu")
+    elif geotiff_columns.issubset(frame.columns):
         benchmark_types.add("geotiff")
     elif image_columns.issubset(frame.columns):
         benchmark_types.add("image")
     else:
         missing_image_columns = image_columns.difference(frame.columns)
         missing_geotiff_columns = geotiff_columns.difference(frame.columns)
+        missing_scientific_gpu_columns = scientific_gpu_columns.difference(
+            frame.columns
+        )
         parser.error(
             f"{csv_path} is not a supported benchmark CSV. Missing image "
             "columns: "
             + ", ".join(sorted(missing_image_columns))
             + "; missing GeoTIFF columns: "
             + ", ".join(sorted(missing_geotiff_columns))
+            + "; missing scientific GPU columns: "
+            + ", ".join(sorted(missing_scientific_gpu_columns))
         )
     benchmark_frames.append(frame)
 
 if len(benchmark_types) != 1:
-    parser.error("Do not mix RGB codec and geospatial TIFF benchmark CSVs.")
+    parser.error("Do not mix different benchmark CSV types.")
 
 results = pd.concat(benchmark_frames, ignore_index=True)
-if "geotiff" in benchmark_types:
+if "scientific_gpu" in benchmark_types:
+    average_results = results.groupby("index")[
+        [
+            "cpu_filter_ms_mean",
+            "gpu_upload_ms_mean",
+            "gpu_kernel_ms_mean",
+            "gpu_download_ms_mean",
+            "gpu_transfer_kernel_ms_mean",
+            "gpu_process_wall_ms",
+            "cpu_cog_encode_ms",
+            "gpu_result_cog_encode_ms",
+        ]
+    ].mean()
+    fig, (filter_axis, transfer_axis, overhead_axis) = plt.subplots(
+        1, 3, figsize=(17, 5)
+    )
+    average_results[
+        ["cpu_filter_ms_mean", "gpu_transfer_kernel_ms_mean"]
+    ].plot(kind="bar", ax=filter_axis, color=["tab:blue", "tab:green"])
+    filter_axis.set_xlabel("HLS vegetation index")
+    filter_axis.set_ylabel("Mean time (ms)")
+    filter_axis.set_title("CPU filter vs GPU transfers + kernel")
+    filter_axis.tick_params(axis="x", rotation=45)
+
+    average_results[
+        [
+            "gpu_upload_ms_mean",
+            "gpu_kernel_ms_mean",
+            "gpu_download_ms_mean",
+        ]
+    ].plot(
+        kind="bar",
+        ax=transfer_axis,
+        color=["tab:orange", "tab:red", "tab:purple"],
+    )
+    transfer_axis.set_xlabel("HLS vegetation index")
+    transfer_axis.set_ylabel("Mean time (ms)")
+    transfer_axis.set_title("GPU stage timing")
+    transfer_axis.tick_params(axis="x", rotation=45)
+
+    average_results[
+        [
+            "gpu_process_wall_ms",
+            "cpu_cog_encode_ms",
+            "gpu_result_cog_encode_ms",
+        ]
+    ].plot(
+        kind="bar",
+        ax=overhead_axis,
+        color=["tab:gray", "tab:cyan", "tab:pink"],
+    )
+    overhead_axis.set_xlabel("HLS vegetation index")
+    overhead_axis.set_ylabel("Mean time (ms)")
+    overhead_axis.set_title("GPU process and CPU-side COG writes")
+    overhead_axis.tick_params(axis="x", rotation=45)
+elif "geotiff" in benchmark_types:
     average_results = results.groupby("codec")[
         ["encode_ms", "verify_ms", "source_space_saved_pct"]
     ].mean()

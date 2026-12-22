@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -170,7 +171,7 @@ bool equalSpatialMetadata(GDALDataset& expected, GDALDataset& actual) {
         if (expected_band == nullptr || actual_band == nullptr ||
             expected_band->GetRasterDataType() !=
                 actual_band->GetRasterDataType() ||
-            expected_band->GetOverviewCount() !=
+            expected_band->GetOverviewCount() >
                 actual_band->GetOverviewCount() ||
             !equalBandMetadata(*expected_band, *actual_band)) {
             return false;
@@ -189,6 +190,11 @@ bool equalSpatialMetadata(GDALDataset& expected, GDALDataset& actual) {
                     actual_overview->GetRasterDataType()) {
                 return false;
             }
+        }
+        if ((expected_band->GetXSize() > 512 ||
+             expected_band->GetYSize() > 512) &&
+            actual_band->GetOverviewCount() == 0) {
+            return false;
         }
     }
     return true;
@@ -299,6 +305,15 @@ std::string makeOutputPath(const std::filesystem::path& output_directory,
         .string();
 }
 
+const char* overviewResampling(const std::string& input_path) {
+    std::string filename = std::filesystem::path(input_path).filename().string();
+    std::transform(filename.begin(), filename.end(), filename.begin(),
+                   [](unsigned char value) {
+                       return static_cast<char>(std::tolower(value));
+                   });
+    return filename.find("fmask") != std::string::npos ? "NEAREST" : "AVERAGE";
+}
+
 void benchmarkInput(const std::string& input_path,
                     const std::filesystem::path& output_directory,
                     std::ofstream& output_file) {
@@ -318,6 +333,7 @@ void benchmarkInput(const std::string& input_path,
         static_cast<std::size_t>(source->GetRasterYSize());
     const std::uintmax_t source_bytes =
         std::filesystem::file_size(input_path);
+    const char* resampling = overviewResampling(input_path);
     int overview_count = 0;
     for (int band_index = 1; band_index <= source->GetRasterCount();
          ++band_index) {
@@ -342,7 +358,9 @@ void benchmarkInput(const std::string& input_path,
             options = CSLSetNameValue(options, "NUM_THREADS", "ALL_CPUS");
             options = CSLSetNameValue(
                 options, "OVERVIEWS",
-                overview_count > 0 ? "FORCE_USE_EXISTING" : "NONE");
+                overview_count > 0 ? "FORCE_USE_EXISTING" : "AUTO");
+            options =
+                CSLSetNameValue(options, "OVERVIEW_RESAMPLING", resampling);
             if (compression.level != nullptr) {
                 options =
                     CSLSetNameValue(options, "LEVEL", compression.level);
@@ -409,7 +427,9 @@ void benchmarkInput(const std::string& input_path,
                         << source->GetRasterCount() << ','
                         << GDALGetDataTypeName(
                                source->GetRasterBand(1)->GetRasterDataType())
-                        << ',' << raw_bytes << ',' << source_bytes << ','
+                        << ',' << encoded->GetRasterBand(1)->GetOverviewCount()
+                        << ',' << resampling << ',' << raw_bytes << ','
+                        << source_bytes << ','
                         << encoded_bytes << ',' << compression_ratio << ','
                         << source_saved_pct << ',' << encode_ms << ','
                         << verify_ms << ','
@@ -467,7 +487,8 @@ int main(int argc, char* argv[]) {
         }
         output_file
             << "run,codec,format,input_file,width,height,bands,data_type,"
-               "raw_pixel_bytes,source_file_bytes,encoded_bytes,"
+               "overview_count,overview_resampling,raw_pixel_bytes,"
+               "source_file_bytes,encoded_bytes,"
                "compression_ratio,source_space_saved_pct,encode_ms,"
                "verify_ms,encode_mpix_per_s,verify_mpix_per_s,"
                "metadata_match,exact_pixels,cog_output\n"
