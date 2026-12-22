@@ -1,0 +1,16 @@
+run,mode,format,codec,quality,sampling,input_file,width,height,raw_pixel_bytes,source_file_bytes,encoded_bytes,compression_ratio,raw_space_saved_pct,source_space_saved_pct,encode_ms,decode_ms,encode_mpix_per_s,decode_mpix_per_s,psnr_db,exact_match
+1,single_thread,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,223.540,7.287,1.759,53.963,nan,true
+2,single_thread,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,244.409,7.978,1.609,49.289,nan,true
+3,single_thread,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,243.116,7.355,1.617,53.459,nan,true
+4,single_thread,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,240.298,9.950,1.636,39.521,nan,true
+5,single_thread,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,232.600,7.459,1.691,52.718,nan,true
+1,threaded,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,216.461,7.249,1.817,54.243,nan,true
+2,threaded,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,217.423,7.130,1.809,55.148,nan,true
+3,threaded,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,215.660,7.286,1.823,53.968,nan,true
+4,threaded,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,215.997,7.256,1.820,54.194,nan,true
+5,threaded,webp_lossless,libwebp,lossless_effort_6,n/a,"Kodak_dataset/20.png",768,512,1179648,492462,369352,3.194,68.690,24.999,214.965,7.347,1.829,53.520,nan,true
+1,cpu_jpeg,jpeg,opencv_jpeg,95,444,"Kodak_dataset/20.png",768,512,1179648,492462,146403,8.058,87.589,70.271,2.310,2.687,170.201,146.362,42.813,false
+2,cpu_jpeg,jpeg,opencv_jpeg,95,444,"Kodak_dataset/20.png",768,512,1179648,492462,146403,8.058,87.589,70.271,2.465,2.739,159.513,143.583,42.813,false
+3,cpu_jpeg,jpeg,opencv_jpeg,95,444,"Kodak_dataset/20.png",768,512,1179648,492462,146403,8.058,87.589,70.271,2.537,2.673,154.999,147.129,42.813,false
+4,cpu_jpeg,jpeg,opencv_jpeg,95,444,"Kodak_dataset/20.png",768,512,1179648,492462,146403,8.058,87.589,70.271,2.427,2.680,161.991,146.717,42.813,false
+5,cpu_jpeg,jpeg,opencv_jpeg,95,444,"Kodak_dataset/20.png",768,512,1179648,492462,146403,8.058,87.589,70.271,2.472,2.777,159.081,141.577,42.813,false

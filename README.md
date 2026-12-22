@@ -16,56 +16,70 @@ analysis.
 
 ## Requirements
 
-- MSYS2 UCRT64 with OpenCV, libwebp, and `pkg-config`
+- MSYS2 UCRT64 with GCC, OpenCV, libwebp, GDAL, Python, and `pkg-config`
 - NVIDIA CUDA Toolkit with nvJPEG
 - NVIDIA GPU and a compatible driver
-- Visual Studio 2022 Build Tools C++ workload
+- Visual Studio 2022 Build Tools with the Desktop development with C++ workload
+- Python packages for GDAL, NumPy, pandas, and matplotlib
 
-The CUDA build uses the Visual Studio x64 compiler. From the repository
-directory, open an x64 Native Tools Command Prompt and run:
+Install the MSYS2 packages once from an **MSYS2 UCRT64** terminal:
+
+```bash
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-opencv mingw-w64-ucrt-x86_64-libwebp mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gdal mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-gdal mingw-w64-ucrt-x86_64-python-numpy mingw-w64-ucrt-x86_64-python-pandas mingw-w64-ucrt-x86_64-python-matplotlib
+```
+
+Use **MSYS2 UCRT64** for CPU, GDAL, Python, and plotting commands. Use
+**x64 Native Tools Command Prompt for VS 2022** for CUDA builds and for
+launching the combined CPU/GPU script. A regular PowerShell or UCRT64 terminal
+does not load the Visual Studio compiler environment required by `nvcc` to
+find `cl.exe`.
+
+Run the GeoTIFF benchmark before the map viewer. Run Fmask quality analysis
+before the scientific GPU benchmark, which consumes its quality-mask COG.
+
+## Build and run the RGB benchmarks
+
+From the repository directory, open **x64 Native Tools Command Prompt for VS
+2022** (not PowerShell), then launch the Bash driver:
 
 ```bat
-call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
-C:\msys64\usr\bin\bash.exe -c "export PATH=/usr/bin:/ucrt64/bin:$PATH; ./driver_code.sh Kodak_dataset Eval_output"
+cd /d E:\Parallel-WebP-main
+C:\msys64\usr\bin\bash.exe -c "export PATH=/usr/bin:/ucrt64/bin:$PATH; ./driver_code.sh Kodak_dataset Eval_output/RGB_Benchmark_Run1"
 ```
 
-## Build and run
+The driver builds `cpu_eval.exe` from `cpu_eval.cpp` and `gpu_eval.exe` from
+`gpu_eval.cu`, then writes one CPU and one GPU CSV per PNG. The CPU benchmark
+includes single-threaded and threaded lossless WebP plus CPU JPEG; the GPU
+benchmark measures nvJPEG. Both JPEG implementations use quality 95 and 4:4:4
+sampling. Use a new output directory for each run to preserve earlier results.
 
-```sh
-./driver_code.sh "Kodak_dataset" "Eval_output"
+For a single image, build and run the CPU benchmark in **MSYS2 UCRT64**:
+
+```bash
+cd /e/Parallel-WebP-main
+if pkg-config --exists opencv4; then opencv_pkg=opencv4; elif pkg-config --exists opencv5; then opencv_pkg=opencv5; else echo "OpenCV pkg-config package not found" >&2; exit 1; fi
+g++ -O2 cpu_eval.cpp -o cpu_eval.exe $(pkg-config --cflags --libs "$opencv_pkg" libwebp) && ./cpu_eval.exe "Kodak_dataset/1.png" "cpu_results.csv"
 ```
 
-The script builds the CPU and GPU benchmark executables, then writes one CPU
-and one GPU CSV per input PNG. CPU results include single-threaded and threaded lossless WebP plus CPU JPEG;
-GPU results include nvJPEG. The JPEG implementations use quality 95 and 4:4:4
-sampling; PSNR is plotted as well because the same nominal quality setting
-does not guarantee identical decoded image quality. To compare the CPU and
-GPU JPEG runs for one image:
+For a single GPU image, build and run in **x64 Native Tools Command Prompt for
+VS 2022**. Keep the compile command on one line:
 
-```sh
-python graph_results.py "Eval_output/1_cpu_results.csv" "Eval_output/1_gpu_results.csv"
+```bat
+cd /d E:\Parallel-WebP-main
+nvcc -O2 --std=c++17 -o gpu_eval.exe gpu_eval.cu -lnvjpeg -lwindowscodecs -lole32 -luuid && gpu_eval.exe "Kodak_dataset\1.png" "gpu_results.csv"
 ```
 
-To run either benchmark individually:
+To compare results for one image, run from **MSYS2 UCRT64** (pandas and
+matplotlib are required):
 
-```sh
-g++ -O2 final_eval.cpp -o final_eval.exe \
-  $(pkg-config --cflags --libs opencv4 libwebp)
-./final_eval.exe "Kodak_dataset/1.png" "cpu_results.csv"
-
-nvcc -O2 --std=c++17 -o gpu_eval.exe gpu_eval.cu \
-  -lnvjpeg -lwindowscodecs -lole32 -luuid
-./gpu_eval.exe "Kodak_dataset/1.png" "gpu_results.csv"
+```bash
+python graph_results.py "Eval_output/RGB_Benchmark_Run1/1_cpu_results.csv" "Eval_output/RGB_Benchmark_Run1/1_gpu_results.csv"
 ```
 
-If your OpenCV pkg-config package is named `opencv5`, use that name in the
-CPU build command instead of `opencv4`.
-
-To plot a benchmark CSV, run `python graph_results.py <csv_file>` (requires
-pandas and matplotlib). For example:
+To plot any supported benchmark CSV, pass its path to `graph_results.py`:
 
 ```sh
-python graph_results.py "Eval_output/1_gpu_results.csv"
+python graph_results.py "Eval_output/RGB_Benchmark_Run1/1_gpu_results.csv"
 ```
 
 ## Geospatial-safe HLS GeoTIFF benchmark
@@ -85,20 +99,19 @@ resampling in `geotiff_benchmark.csv`. Because newly generated overviews add
 data, outputs can be larger than an overview-free input; use the same overview
 policy when making storage comparisons.
 
-From an MSYS2 UCRT64 terminal with GDAL installed:
+From **MSYS2 UCRT64**, build and run the benchmark. Use a fresh output
+directory because the program refuses to overwrite an existing
+`geotiff_benchmark.csv`.
 
 ```sh
-pacman -S mingw-w64-ucrt-x86_64-gdal
+cd /e/Parallel-WebP-main
+pacman -S --needed mingw-w64-ucrt-x86_64-gdal
 export GDAL_DATA=/ucrt64/share/gdal
-g++ -O2 -std=c++17 geotiff_eval.cpp -o geotiff_eval.exe \
-  $(pkg-config --cflags --libs gdal)
-./geotiff_eval.exe "Eval_output/HLS_COG_Benchmark" "Sattelite Data"/*.tif
-python graph_results.py "Eval_output/HLS_COG_Benchmark/geotiff_benchmark.csv"
+g++ -O2 -std=c++17 geotiff_eval.cpp -o geotiff_eval.exe $(pkg-config --cflags --libs gdal) && ./geotiff_eval.exe "Eval_output/HLS_COG_Benchmark_Run1" "Sattelite Data"/*.tif && python graph_results.py "Eval_output/HLS_COG_Benchmark_Run1/geotiff_benchmark.csv"
 ```
 
-Use a new output directory for each run. This is a CPU lossless-TIFF codec
-comparison; the nvJPEG benchmark above is for 8-bit RGB previews and does not
-support these 16-bit scientific rasters.
+This is a CPU lossless-TIFF codec comparison; the nvJPEG benchmark above is
+for 8-bit RGB previews and does not support these 16-bit scientific rasters.
 
 ### Local vegetation-index map viewer
 
@@ -107,20 +120,22 @@ indices. It deliberately excludes Fmask because its categorical bit fields
 need decoding before they can be mapped correctly. The viewer is for visual
 exploration; the COGs remain the scientific data products.
 
-With GDAL and its Python bindings installed in MSYS2 UCRT64, run from
-PowerShell:
+With GDAL and its Python bindings installed in MSYS2 UCRT64, run these
+commands from **PowerShell**. This uses the new COGs from the preceding
+benchmark and creates a new viewer directory:
 
 ```powershell
+Set-Location E:\Parallel-WebP-main
 $env:PATH = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:PATH"
 $env:GDAL_DATA = "C:\msys64\ucrt64\share\gdal"
-C:\msys64\ucrt64\bin\python.exe create_map_viewer.py Eval_output\HLS_COG_Overviews
-Set-Location Eval_output\HLS_COG_Overviews\map_viewer
+C:\msys64\ucrt64\bin\python.exe create_map_viewer.py Eval_output\HLS_COG_Benchmark_Run1
+Set-Location Eval_output\HLS_COG_Benchmark_Run1\map_viewer
 C:\msys64\ucrt64\bin\python.exe -m http.server 8000
 ```
 
 Open `http://localhost:8000` in a browser. Leaflet and the OpenStreetMap
-basemap are loaded online; the generated raster tiles are local. Use a new
-viewer output directory or remove/rename the previous one before regenerating.
+basemap are loaded online; the generated raster tiles are local. The viewer
+refuses to overwrite an existing output directory.
 
 ### HLS Fmask quality analysis
 
@@ -137,16 +152,14 @@ high-aerosol observations are not recommended for use. Per-flag percentages use
 non-fill Fmask pixels as their denominator; flags can overlap, so their
 percentages are not additive.
 
-Run it with the MSYS2 UCRT64 Python environment (GDAL Python bindings and
-NumPy are required):
+Run it from **PowerShell** using the MSYS2 UCRT64 Python environment. GDAL
+Python bindings and NumPy are required. The output directory must be new:
 
 ```powershell
+Set-Location E:\Parallel-WebP-main
 $env:PATH = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:PATH"
 $env:GDAL_DATA = "C:\msys64\ucrt64\share\gdal"
-C:\msys64\ucrt64\bin\python.exe fmask_quality.py `
-  "Sattelite Data\HLS.L30.T55GEN.2026353T234643.v2.0.Fmask.tif" `
-  --vi-dir "Sattelite Data" `
-  --output-dir "Eval_output\HLS_Fmask_Quality_2026353"
+C:\msys64\ucrt64\bin\python.exe fmask_quality.py "Sattelite Data\HLS.L30.T55GEN.2026353T234643.v2.0.Fmask.tif" --vi-dir "Sattelite Data" --output-dir "Eval_output\HLS_Fmask_Quality_Run1"
 ```
 
 The outputs are `quality_summary.csv` (scene-wide QA flags and aerosol
@@ -158,8 +171,11 @@ palette for GIS inspection. Choose a new output directory for each run.
 
 The bit descriptions are checked against the input product metadata and follow
 the [NASA HLS algorithms quality-assessment guidance](https://hls.gsfc.nasa.gov/algorithms/).
-Run the focused decoder tests with
-`python -m unittest discover -s tests -p test_fmask_quality.py`.
+From the repository root in **MSYS2 UCRT64**, run the focused decoder tests:
+
+```bash
+python -m unittest discover -s tests -p test_fmask_quality.py
+```
 
 ### GPU benchmark for scientific COG processing
 
@@ -178,28 +194,29 @@ of the scientific masking step, not GPU COG compression. Compare the stage
 timings and wall time separately, since transfer/startup overhead can outweigh
 a faster kernel.
 
-Build `gpu_quality_mask.exe` from an x64 Native Tools Command Prompt with the
-CUDA Toolkit available on `PATH`:
+Build `gpu_quality_mask.exe` from **x64 Native Tools Command Prompt for VS
+2022** with the CUDA Toolkit available on `PATH`. Replace `sm_86` with the
+compute capability for your GPU:
 
 ```bat
 nvcc -O2 --std=c++17 -arch=sm_86 gpu_quality_mask.cu -o gpu_quality_mask.exe
 ```
 
-Then run the benchmark from PowerShell using the MSYS2 GDAL Python environment:
+Then run the benchmark from **PowerShell** using the MSYS2 GDAL Python
+environment. The quality-mask COG must have been produced by the Fmask step;
+choose a new output directory:
 
 ```powershell
+Set-Location E:\Parallel-WebP-main
 $env:PATH = "C:\msys64\ucrt64\bin;C:\msys64\usr\bin;$env:PATH"
 $env:GDAL_DATA = "C:\msys64\ucrt64\share\gdal"
-C:\msys64\ucrt64\bin\python.exe scientific_gpu_benchmark.py `
-  "Eval_output\HLS_Fmask_Quality_2026353\quality_mask_cog.tif" `
-  --vi-dir "Sattelite Data" `
-  --output-dir "Eval_output\HLS_GPU_Mask_Benchmark_Run2"
+C:\msys64\ucrt64\bin\python.exe scientific_gpu_benchmark.py "Eval_output\HLS_Fmask_Quality_Run1\quality_mask_cog.tif" --vi-dir "Sattelite Data" --output-dir "Eval_output\HLS_GPU_Mask_Benchmark_Run1"
 ```
 
 The output directory contains `scientific_gpu_benchmark.csv` and one
 `*_clearland_zstd_cog.tif` per vegetation index. Use a new output directory
 for each run. Plot the timing CSV with
-`python graph_results.py "Eval_output\HLS_GPU_Mask_Benchmark_Run2\scientific_gpu_benchmark.csv"`.
+`python graph_results.py "Eval_output/HLS_GPU_Mask_Benchmark_Run1/scientific_gpu_benchmark.csv"`.
 Validate the COGs with
 `gdal driver cog validate <output_file.tif>`. The quality mask excludes water
 from these clear-land outputs; use clear-observation rather than clear-land
