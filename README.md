@@ -86,8 +86,12 @@ Level-1 scenes of 7 bands, extracted to `Landsat_Data/`. Mean over all scenes:
 | CCSDS 123 (`ccsds123_reference.cpp`, 6 previous bands) | 7.58 | 2.11 |
 | **`band_codec.h`** | **7.48** | **2.14** |
 
-The CCSDS 123 figure comes from our own size calculation, which has not been
-validated against the official test vectors. These scenes are calibrated and
+The CCSDS 123 (Issue 1) figure comes from our own size calculation. It was checked
+against [Emporda](https://github.com/gici-uab/emporda), an independent
+implementation: with equal settings, sizes match exactly apart from the 19-byte
+header on crops of six scenes. Seven alternative settings tried with Emporda were
+at most 0.02% smaller. The hybrid coder added in Issue 2 was not tested. These
+scenes are calibrated and
 terrain-corrected, so results on raw sensor data may differ.
 
 From **MSYS2 UCRT64**, with `libaec` installed:

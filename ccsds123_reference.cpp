@@ -2,8 +2,12 @@
 //
 // Written from the standard's equations: full prediction mode, neighbour-
 // oriented local sums, default weights, and the sample-adaptive entropy coder.
-// It counts bits rather than writing a file, and has not been validated against
-// the official test vectors, so treat its results as indicative.
+// It counts bits rather than writing a file, and omits the 19-byte header.
+//
+// Checked against Emporda (https://github.com/gici-uab/emporda), the CCSDS 123
+// implementation from Universitat Autonoma de Barcelona: with equal settings,
+// sizes agree exactly apart from that header on crops of six Landsat scenes,
+// using 3 and 6 previous bands.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -115,7 +119,7 @@ int64_t encodedBits(const std::vector<std::uint16_t>& image, int width, int heig
                     }
                 }
                 central[plane * band + t] =
-                    y > 0 ? static_cast<int>(4 * sample - sum) : 0;
+                    t > 0 ? static_cast<int>(4 * sample - sum) : 0;
             }
         }
     }
