@@ -68,7 +68,7 @@ void testRoundTrips() {
                         require(decoded.damaged_tiles == 0, name + ": damaged tiles");
                         require(decoded.pixels == pixels, name + ": pixels differ");
                         // Raw fallback bounds growth to the index and padding.
-                        require(file.size() <= payloadStart(spec.tileCount()) +
+                        require(file.size() <= payloadStart(spec) +
                                     pixels.size() * 2 + 2 * std::size_t(spec.tileCount()),
                                 name + ": expanded beyond raw size");
                         require(file == encode(pixels, spec, 1),
@@ -91,7 +91,7 @@ void testDamage() {
             ? std::int16_t(-19999) : std::int16_t(index % 256 * 9 + random() % 64);
     }
     const auto file = encode(pixels, spec);
-    const std::size_t start = payloadStart(spec.tileCount());
+    const std::size_t start = payloadStart(spec);
 
     for (int trial = 0; trial < 3000; ++trial) {
         auto damaged = file;

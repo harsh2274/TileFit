@@ -1,4 +1,5 @@
-// Host-side container handling and multithreaded CPU paths for tile_codec.h.
+// File layout and multithreaded CPU paths shared by both codecs. A codec is
+// described by a spec type: RasterSpec here, BandSpec in band_codec_host.h.
 #pragma once
 
 #include "tile_codec.h"
@@ -14,6 +15,9 @@
 namespace tilecodec {
 
 struct RasterSpec {
+    using Pixel = std::int16_t;
+    using Header = FileHeader;
+
     int width;
     int height;
     int tile_size;
@@ -24,6 +28,7 @@ struct RasterSpec {
         return ((width + tile_size - 1) / tile_size) *
                ((height + tile_size - 1) / tile_size);
     }
+    int unitCount() const { return tileCount(); }
     std::size_t pixelCount() const {
         return static_cast<std::size_t>(width) * height;
     }
@@ -31,6 +36,13 @@ struct RasterSpec {
         return (static_cast<std::size_t>(tile_size) * tile_size + 1) / 2;
     }
 };
+
+TILE_FN TileEntry encodeUnit(const RasterSpec& spec, const std::int16_t* pixels,
+                             int index, std::uint32_t* output) {
+    return encodeTile(pixels, spec.width,
+                      tileRect(spec.width, spec.height, spec.tile_size, index),
+                      spec.has_nodata, spec.nodata, output);
+}
 
 inline void validateSpec(const RasterSpec& spec) {
     if (spec.width < 1 || spec.height < 1 || spec.width > (1 << 20) ||
@@ -65,15 +77,17 @@ void parallelFor(int count, int threads, const Work& work) {
     }
 }
 
-inline std::uint32_t indexCheck(const FileHeader& header,
-                                const TileEntry* entries) {
-    std::uint32_t fields[sizeof(FileHeader) / 4];
+// Header types end with index_check, which this computes.
+template <typename Header>
+std::uint32_t indexCheck(const Header& header, const TileEntry* entries,
+                         int count) {
+    std::uint32_t fields[sizeof(Header) / 4];
     std::memcpy(fields, &header, sizeof(header));
     std::uint32_t check = 0;
-    for (std::size_t index = 0; index + 1 < sizeof(FileHeader) / 4; ++index) {
+    for (std::size_t index = 0; index + 1 < sizeof(Header) / 4; ++index) {
         check = mixCheck(check, fields[index]);
     }
-    for (std::uint32_t index = 0; index < header.tile_count; ++index) {
+    for (int index = 0; index < count; ++index) {
         check = mixCheck(check, entries[index].info);
         check = mixCheck(check, entries[index].check);
     }
@@ -94,14 +108,14 @@ inline std::uint32_t payloadOffsets(const TileEntry* entries, int count,
     return static_cast<std::uint32_t>(total);
 }
 
-inline std::size_t payloadStart(int tile_count) {
-    return sizeof(FileHeader) +
-           static_cast<std::size_t>(tile_count) * sizeof(TileEntry);
+template <typename Spec>
+std::size_t payloadStart(const Spec& spec) {
+    return sizeof(typename Spec::Header) +
+           static_cast<std::size_t>(spec.unitCount()) * sizeof(TileEntry);
 }
 
-// Writes the header; entries must already be in place after it.
-inline void writeHeader(const RasterSpec& spec, std::uint32_t payload_words,
-                        std::uint8_t* file) {
+inline FileHeader makeHeader(const RasterSpec& spec,
+                             std::uint32_t payload_words) {
     FileHeader header{};
     header.magic = kMagic;
     header.version = kVersion;
@@ -112,35 +126,43 @@ inline void writeHeader(const RasterSpec& spec, std::uint32_t payload_words,
     header.nodata = spec.has_nodata ? spec.nodata : 0;
     header.tile_count = static_cast<std::uint32_t>(spec.tileCount());
     header.payload_words = payload_words;
+    return header;
+}
+
+// Writes the header; entries must already be in place after it.
+template <typename Spec>
+void writeHeader(const Spec& spec, std::uint32_t payload_words,
+                 std::uint8_t* file) {
+    typename Spec::Header header = makeHeader(spec, payload_words);
     header.index_check = indexCheck(
-        header, reinterpret_cast<const TileEntry*>(file + sizeof(FileHeader)));
+        header, reinterpret_cast<const TileEntry*>(file + sizeof(header)),
+        spec.unitCount());
     std::memcpy(file, &header, sizeof(header));
 }
 
 // scratch is reused between calls so benchmarks do not time page faults.
-inline std::vector<std::uint8_t> encodeCpu(const std::int16_t* pixels,
-                                           const RasterSpec& spec, int threads,
-                                           std::vector<std::uint32_t>& scratch) {
+template <typename Spec>
+std::vector<std::uint8_t> encodeCpu(const typename Spec::Pixel* pixels,
+                                    const Spec& spec, int threads,
+                                    std::vector<std::uint32_t>& scratch) {
     validateSpec(spec);
-    const int count = spec.tileCount();
+    const int count = spec.unitCount();
     const std::size_t slot = spec.slotWords();
     scratch.resize(slot * count);
     std::vector<TileEntry> entries(count);
     parallelFor(count, threads, [&](int first, int last) {
         for (int index = first; index < last; ++index) {
-            entries[index] = encodeTile(
-                pixels, spec.width,
-                tileRect(spec.width, spec.height, spec.tile_size, index),
-                spec.has_nodata, spec.nodata, scratch.data() + slot * index);
+            entries[index] =
+                encodeUnit(spec, pixels, index, scratch.data() + slot * index);
         }
     });
 
     std::vector<std::uint32_t> offsets(count);
     const std::uint32_t words =
         payloadOffsets(entries.data(), count, offsets.data());
-    const std::size_t start = payloadStart(count);
+    const std::size_t start = payloadStart(spec);
     std::vector<std::uint8_t> file(start + std::size_t{words} * 4);
-    std::memcpy(file.data() + sizeof(FileHeader), entries.data(),
+    std::memcpy(file.data() + sizeof(typename Spec::Header), entries.data(),
                 entries.size() * sizeof(TileEntry));
     writeHeader(spec, words, file.data());
     parallelFor(count, threads, [&](int first, int last) {
@@ -180,7 +202,7 @@ inline DecodeResult decodeCpu(const std::vector<std::uint8_t>& file,
                       header.has_nodata != 0, header.nodata};
     validateSpec(spec);
     const int count = spec.tileCount();
-    const std::size_t start = payloadStart(count);
+    const std::size_t start = payloadStart(spec);
     if (header.tile_count != static_cast<std::uint32_t>(count) ||
         file.size() < start) {
         throw std::runtime_error("Encoded file has an invalid tile index.");
@@ -189,7 +211,7 @@ inline DecodeResult decodeCpu(const std::vector<std::uint8_t>& file,
     std::memcpy(entries.data(), file.data() + sizeof(header),
                 entries.size() * sizeof(TileEntry));
     std::vector<std::uint32_t> offsets(count);
-    if (indexCheck(header, entries.data()) != header.index_check ||
+    if (indexCheck(header, entries.data(), count) != header.index_check ||
         payloadOffsets(entries.data(), count, offsets.data()) !=
             header.payload_words) {
         throw std::runtime_error("Encoded header or tile index is damaged.");

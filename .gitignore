@@ -8,4 +8,5 @@ Sattelite Data/
 *.lib
 *.exp
 __pycache__/
-test_tile_codec.exe
+test_*_codec.exe
+ccsds123_reference.exe

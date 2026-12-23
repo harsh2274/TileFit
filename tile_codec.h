@@ -8,6 +8,7 @@
 //      are Rice coded with a parameter that adapts per local-activity context.
 // Tiles that would not shrink are stored raw. Both CPU and GPU compile exactly
 // this code, so their output must be byte-identical.
+
 #pragma once
 
 #include <cstddef>
@@ -22,7 +23,7 @@
 namespace tilecodec {
 
 constexpr std::uint32_t kMagic = 0x31435354u;  // "TSC1", little endian
-constexpr std::uint32_t kVersion = 1;
+constexpr std::uint32_t kVersion = 2;
 constexpr int kMinTile = 8;
 constexpr int kMaxTile = 256;
 constexpr int kContexts = 17;
@@ -202,21 +203,22 @@ struct RiceModel {
     TILE_FN int parameter(int context) const {
         const std::uint32_t n = seen[context];
         const std::uint32_t total = sum[context];
+        // floor(log2(mean)) is within a few percent of the best Rice parameter.
         int k = bitLength(total) - bitLength(n);
+        if (k > 0 && (n << k) > total) {
+            --k;
+        }
         if (k < 0) {
             k = 0;
-        }
-        if ((n << k) < total) {
-            ++k;
         }
         return k > 15 ? 15 : k;
     }
 
     TILE_FN void update(int context, std::uint32_t symbol) {
         sum[context] += symbol;
-        if (++seen[context] == 32) {
+        if (++seen[context] == 64) {
             sum[context] = (sum[context] + 1) >> 1;
-            seen[context] = 16;
+            seen[context] = 32;
         }
     }
 };
