@@ -1,6 +1,0 @@
-run,mode,format,codec,quality,sampling,input_file,width,height,raw_pixel_bytes,source_file_bytes,encoded_bytes,compression_ratio,raw_space_saved_pct,source_space_saved_pct,encode_ms,decode_ms,encode_mpix_per_s,decode_mpix_per_s,psnr_db,exact_match
-1,gpu_jpeg,jpeg,nvjpeg,95,444,"Kodak_dataset/2.png",768,512,1179648,617995,186992,6.309,84.148,69.742,1.466,4.260,268.297,92.311,40.378,false
-2,gpu_jpeg,jpeg,nvjpeg,95,444,"Kodak_dataset/2.png",768,512,1179648,617995,186992,6.309,84.148,69.742,1.094,3.736,359.364,105.242,40.378,false
-3,gpu_jpeg,jpeg,nvjpeg,95,444,"Kodak_dataset/2.png",768,512,1179648,617995,186992,6.309,84.148,69.742,1.557,4.691,252.580,83.822,40.378,false
-4,gpu_jpeg,jpeg,nvjpeg,95,444,"Kodak_dataset/2.png",768,512,1179648,617995,186992,6.309,84.148,69.742,1.471,5.212,267.294,75.449,40.378,false
-5,gpu_jpeg,jpeg,nvjpeg,95,444,"Kodak_dataset/2.png",768,512,1179648,617995,186992,6.309,84.148,69.742,1.497,6.428,262.687,61.177,40.378,false

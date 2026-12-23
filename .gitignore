@@ -1,0 +1,11 @@
+# Large input data
+Landsat_Data/
+Sattelite Data/
+*.raw
+*.crdownload
+
+# Build leftovers
+*.lib
+*.exp
+__pycache__/
+test_tile_codec.exe

@@ -1,6 +1,0 @@
-run,mode,format,input_file,width,height,raw_pixel_bytes,source_file_bytes,encoded_bytes,compression_ratio,raw_space_saved_pct,source_space_saved_pct,encode_ms,decode_ms,encode_mpix_per_s,decode_mpix_per_s,psnr_db,exact_match
-1,nvjpeg_gpu_q95_444,jpeg,"E:\Parallel-WebP-main\Kodak_dataset\13.png",768,512,1179648,822712,301710,3.910,74.424,63.327,1.337,6.765,294.191,58.126,39.123,false
-2,nvjpeg_gpu_q95_444,jpeg,"E:\Parallel-WebP-main\Kodak_dataset\13.png",768,512,1179648,822712,301710,3.910,74.424,63.327,1.682,5.806,233.765,67.723,39.123,false
-3,nvjpeg_gpu_q95_444,jpeg,"E:\Parallel-WebP-main\Kodak_dataset\13.png",768,512,1179648,822712,301710,3.910,74.424,63.327,1.021,5.177,385.053,75.959,39.123,false
-4,nvjpeg_gpu_q95_444,jpeg,"E:\Parallel-WebP-main\Kodak_dataset\13.png",768,512,1179648,822712,301710,3.910,74.424,63.327,1.871,5.592,210.164,70.313,39.123,false
-5,nvjpeg_gpu_q95_444,jpeg,"E:\Parallel-WebP-main\Kodak_dataset\13.png",768,512,1179648,822712,301710,3.910,74.424,63.327,0.911,5.581,431.394,70.461,39.123,false
