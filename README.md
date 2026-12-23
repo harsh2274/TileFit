@@ -221,3 +221,39 @@ Validate the COGs with
 `gdal driver cog validate <output_file.tif>`. The quality mask excludes water
 from these clear-land outputs; use clear-observation rather than clear-land
 pixels for analyses where water should be retained.
+
+### GPU lossless encoding for faster downlink
+
+`gpu_lossless_encode.cu` compresses Int16 rasters losslessly on the GPU, and
+decodes them on the CPU as a ground station would. The raster is split into
+independent tiles (64x64 by default). Each tile codes its missing-pixel map,
+predicts every valid pixel from its neighbours, and Rice codes the differences.
+`tile_codec.h` holds the format and is compiled for both CPU and GPU, whose
+output must be byte-identical. It is a custom format, not CCSDS-compliant.
+
+Each tile has a checksum. A damaged payload loses only its own tile, which is
+filled with NoData and reported (exit code 3). The header and tile index are a
+single point of failure and need link-layer error correction. The file stores
+pixels, dimensions and NoData, but not the CRS or other GeoTIFF metadata.
+
+Build from any Windows terminal, then run the benchmark from **PowerShell** with
+the MSYS2 environment described above:
+
+```powershell
+.\build_gpu_encoder.bat
+C:\msys64\ucrt64\bin\python.exe downlink_benchmark.py (Get-ChildItem "Sattelite Data\HLS-VI*.tif").FullName --output Eval_output\HLS_Downlink_Run1\downlink_benchmark.csv
+```
+
+The benchmark compares the codec with multithreaded GDAL LZW and ZSTD GeoTIFFs
+and verifies every output. For each link rate it reports `streaming` time (the
+slower of encoding and transmission) and `sequential` time (their sum). GPU times
+include transfers from and to pinned host memory, but not process startup or
+file I/O. `scene` rows are the real raster, which is mostly fill; `dense` rows
+repeat its most-valid blocks to approximate a scene with little fill.
+
+Codec tests, from **MSYS2 UCRT64**:
+
+```bash
+g++ -O2 -std=c++17 tests/test_tile_codec.cpp -o test_tile_codec.exe && ./test_tile_codec.exe
+python -m unittest discover -s tests
+```
