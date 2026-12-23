@@ -10,3 +10,4 @@ Sattelite Data/
 __pycache__/
 test_*_codec.exe
 ccsds123_reference.exe
+gpu_lossless_encode

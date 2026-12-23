@@ -362,6 +362,41 @@ int runEncode(const Spec& spec, const std::string& input_path,
     return 0;
 }
 
+// Encodes the same bands repeatedly so that power draw can be measured.
+int runSustained(const BandSpec& spec, const std::string& input_path,
+                 bool use_gpu, double seconds) {
+    validateSpec(spec);
+    if (!(seconds > 0.0 && seconds <= 3600.0)) {
+        throw std::runtime_error("Seconds must be between 0 and 3600.");
+    }
+    std::vector<std::uint16_t> pixels(spec.pixelCount());
+    readBytes(input_path, pixels.data(), pixels.size() * sizeof(pixels[0]));
+    const auto loop = [&](const auto& encode) {
+        encode();  // Warm-up.
+        std::printf("start\n");
+        std::fflush(stdout);
+        int count = 0;
+        const auto start = Clock::now();
+        do {
+            encode();
+            ++count;
+        } while (elapsedMs(start) < seconds * 1000.0);
+        const double total_ms = elapsedMs(start);
+        std::printf("sustained,%s,%d,%.4f\n", use_gpu ? "gpu" : "cpu", count,
+                    total_ms / count);
+        std::fflush(stdout);
+    };
+    if (use_gpu) {
+        GpuEncoder<BandSpec> encoder(spec);
+        std::copy(pixels.begin(), pixels.end(), encoder.input());
+        loop([&]() { encoder.encode(); });
+    } else {
+        std::vector<std::uint32_t> scratch;
+        loop([&]() { encodeCpu(pixels.data(), spec, hostThreads(), scratch); });
+    }
+    return 0;
+}
+
 int runDecode(const std::string& input_path, const std::string& output_path) {
     std::vector<std::uint8_t> file(std::filesystem::file_size(input_path));
     readBytes(input_path, file.data(), file.size());
@@ -425,6 +460,15 @@ int main(int argc, char* argv[]) {
             return runEncode(parseBandSpec(argv), argv[2], argv[3],
                              argc > 7 ? std::stoi(argv[7]) : 1);
         }
+        if (command == "sustain-bands" && argc == 8) {
+            const std::string device = argv[2];
+            if (device == "gpu" || device == "cpu") {
+                const BandSpec spec{std::stoi(argv[4]), std::stoi(argv[5]),
+                                    std::stoi(argv[6])};
+                return runSustained(spec, argv[3], device == "gpu",
+                                    std::stod(argv[7]));
+            }
+        }
         if (command == "decode" && argc == 4) {
             return runDecode(argv[2], argv[3]);
         }
@@ -442,6 +486,8 @@ int main(int argc, char* argv[]) {
            "<height> <bands>\n"
            "  gpu_lossless_encode bench-bands  <in.raw> <out.tbc> <width> "
            "<height> <bands> [runs]\n"
+           "  gpu_lossless_encode sustain-bands <gpu|cpu> <in.raw> <width> "
+           "<height> <bands> <seconds>\n"
            "  gpu_lossless_encode decode <in.tsc|in.tbc> <out.raw>\n"
            "Single rasters are little-endian Int16; bands are band-sequential "
            "UInt16.\n"
