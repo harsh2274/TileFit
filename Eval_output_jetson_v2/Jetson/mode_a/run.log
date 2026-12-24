@@ -1,0 +1,42 @@
+== System
+Wed Dec 23 07:17:46 PM EST 2026
+NVIDIA Jetson Orin NX Engineering Reference Developer Kit
+# R36 (release), REVISION: 4.7, GCID: 42132812, BOARD: generic, EABI: aarch64, DATE: Thu Sep 18 22:54:44 UTC 2025
+# KERNEL_VARIANT: oot
+TARGET_USERSPACE_LIB_DIR=nvidia
+TARGET_USERSPACE_LIB_DIR_PATH=usr/lib/aarch64-linux-gnu/nvidia
+Linux s4ai-jetson 5.15.148-tegra #1 SMP PREEMPT Thu Sep 18 15:08:33 PDT 2025 aarch64 aarch64 aarch64 GNU/Linux
+g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+Cuda compilation tools, release 12.6, V12.6.68
+Build cuda_12.6.r12.6/compiler.34714021_0
+NV Power Mode: 25W
+3
+MemTotal:       16031376 kB
+== Build
+== Codec tests
+round trips: 1920 cases
+damage isolation: passed
+OK
+round trips: 224 cases
+damage isolation: passed
+OK
+== Correctness and speed
+LC08_L1GT_001075_20150324_20170411,136288784,136288784,1748.964,1994.346,1485.858  exact
+LC08_L1GT_035035_20190520_20190604,108282220,108282220,1736.220,1956.298,1422.150  exact
+LC08_L1GT_196031_20130322_20170505,85971856,85971856,1724.303,1905.965,1368.391  exact
+== Power (15s each: idle, GPU, CPU)
+sustained,gpu,9,1761.9945
+sustained,cpu,8,2007.0811
+phase,rail,mean_mw
+idle,VDD_CPU_GPU_CV,805
+idle,VDD_IN,5543
+idle,VDD_SOC,1688
+gpu,VDD_CPU_GPU_CV,2376
+gpu,VDD_IN,12394
+gpu,VDD_SOC,4440
+cpu,VDD_CPU_GPU_CV,5438
+cpu,VDD_IN,10711
+cpu,VDD_SOC,1700
+cpu: 2007.1 ms/scene, 0.94 Gb/s, 10.71 W, 87 Mb/s/W, 21.50 J/scene (idle 5.54 W)
+gpu: 1762.0 ms/scene, 1.07 Gb/s, 12.39 W, 86 Mb/s/W, 21.84 J/scene (idle 5.54 W)
+Results are in Eval_output/Jetson/mode_a

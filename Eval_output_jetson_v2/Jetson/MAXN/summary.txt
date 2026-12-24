@@ -1,0 +1,2 @@
+cpu: 1520.9 ms/scene, 1.24 Gb/s, 15.00 W, 82 Mb/s/W, 22.81 J/scene (idle 5.56 W)
+gpu: 797.7 ms/scene, 2.36 Gb/s, 18.77 W, 125 Mb/s/W, 14.97 J/scene (idle 5.56 W)

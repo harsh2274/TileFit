@@ -1,0 +1,6 @@
+round trips: 1920 cases
+damage isolation: passed
+OK
+round trips: 224 cases
+damage isolation: passed
+OK

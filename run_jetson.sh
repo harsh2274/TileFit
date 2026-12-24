@@ -49,7 +49,7 @@ fi
 echo "== System"
 {
     date
-    tr -d '\0' < /proc/device-tree/model 2>/dev/null || true
+    cat /proc/device-tree/model 2>/dev/null | tr -d '\0' || true
     echo
     cat /etc/nv_tegra_release 2>/dev/null || true
     uname -a

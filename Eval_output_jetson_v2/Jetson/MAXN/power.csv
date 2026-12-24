@@ -1,0 +1,10 @@
+phase,rail,mean_mw
+idle,VDD_CPU_GPU_CV,852
+idle,VDD_IN,5564
+idle,VDD_SOC,1687
+gpu,VDD_CPU_GPU_CV,5589
+gpu,VDD_IN,18773
+gpu,VDD_SOC,6062
+cpu,VDD_CPU_GPU_CV,9664
+cpu,VDD_IN,15000
+cpu,VDD_SOC,1830

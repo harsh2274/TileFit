@@ -1,0 +1,2 @@
+sustained,gpu,19,797.6641
+sustained,cpu,10,1520.8553
