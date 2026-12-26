@@ -8,6 +8,7 @@
 // implementation from Universitat Autonoma de Barcelona: with equal settings,
 // sizes agree exactly apart from that header on crops of six Landsat scenes,
 // using 3 and 6 previous bands.
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
